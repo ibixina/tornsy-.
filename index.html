@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Torn Stock Dashboard</title>
+    <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0d1117;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding-bottom: 40px;
+        }
+
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 16px;
+            background: #161b22;
+            border-bottom: 1px solid #30363d;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .header h1 {
+            font-size: 1.2rem;
+            color: #58a6ff;
+        }
+
+        .controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .control-group label {
+            font-size: 11px;
+            color: #8b949e;
+        }
+
+        select,
+        input[type="number"] {
+            padding: 4px 6px;
+            border-radius: 3px;
+            border: 1px solid #30363d;
+            background: #0d1117;
+            color: #e0e0e0;
+            font-size: 11px;
+        }
+
+        input[type="number"] {
+            width: 45px;
+        }
+
+        .btn {
+            padding: 4px 8px;
+            border: 1px solid #30363d;
+            background: #21262d;
+            color: #8b949e;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 11px;
+        }
+
+        .btn:hover {
+            border-color: #58a6ff;
+            color: #c9d1d9;
+        }
+
+        .btn.active {
+            background: #388bfd;
+            color: #fff;
+            border-color: #388bfd;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            padding: 12px;
+            width: 100%;
+        }
+
+        .chart-card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .chart-card.expanded {
+            position: fixed;
+            top: 50px;
+            left: 10px;
+            right: 10px;
+            bottom: 50px;
+            z-index: 200;
+            border-radius: 8px;
+        }
+
+        .chart-card.expanded .chart-main {
+            height: calc(100% - 130px);
+        }
+
+        .chart-card.expanded .indicator-pane {
+            height: 100px;
+        }
+
+        .expand-btn {
+            background: none;
+            border: 1px solid #30363d;
+            color: #8b949e;
+            padding: 2px 6px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .expand-btn:hover {
+            border-color: #58a6ff;
+            color: #58a6ff;
+        }
+
+        .overlay-bg {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 150;
+        }
+
+        .overlay-bg.visible {
+            display: block;
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 10px;
+            background: #21262d;
+            border-bottom: 1px solid #30363d;
+        }
+
+        .stock-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .stock-symbol {
+            font-weight: 700;
+            color: #58a6ff;
+            font-size: 13px;
+        }
+
+        .stock-price {
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .stock-change {
+            font-size: 11px;
+            padding: 2px 5px;
+            border-radius: 3px;
+        }
+
+        .stock-change.up {
+            background: rgba(46, 160, 67, 0.2);
+            color: #3fb950;
+        }
+
+        .stock-change.down {
+            background: rgba(248, 81, 73, 0.2);
+            color: #f85149;
+        }
+
+        .sentiment-badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-weight: 600;
+            cursor: help;
+        }
+
+        .chart-main {
+            height: 220px;
+            position: relative;
+        }
+
+        .indicator-pane {
+            height: 70px;
+            border-top: 1px solid #30363d;
+            position: relative;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(13, 17, 23, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            color: #8b949e;
+        }
+
+        .indicator-label {
+            position: absolute;
+            top: 3px;
+            left: 8px;
+            font-size: 9px;
+            color: #8b949e;
+            z-index: 5;
+        }
+
+        .status-bar {
+            padding: 6px 16px;
+            background: #161b22;
+            border-top: 1px solid #30363d;
+            font-size: 11px;
+            color: #8b949e;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+        }
+
+        .filter-bar {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 8px 16px;
+            background: #0d1117;
+            border-bottom: 1px solid #30363d;
+            position: sticky;
+            top: 10px;
+            /* Approximate height of main header */
+            z-index: 90;
+            flex-wrap: wrap;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <h1>TStock Ultimte Pro Max Ultra</h1>
+        <div class="controls">
+            <div class="control-group">
+                <label>Interval:</label>
+                <select id="intervalSelect">
+                    <option value="m15">15m</option>
+                    <option value="h1" selected>1h</option>
+                    <option value="h4">4h</option>
+                    <option value="d1">1D</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>SMA:</label>
+                <input type="number" id="smaPeriod" value="20" min="5" max="100">
+            </div>
+            <div class="control-group">
+                <label>EMA:</label>
+                <input type="number" id="emaPeriod" value="9" min="5" max="100">
+            </div>
+            <button class="btn active" data-ind="sma">SMA</button>
+            <button class="btn active" data-ind="ema">EMA</button>
+            <button class="btn active" data-ind="trends">Trends</button>
+            <button class="btn active" data-ind="rsi">RSI</button>
+            <button class="btn" data-ind="macd">MACD</button>
+            <button class="btn" data-ind="stoch">Stoch</button>
+            <button class="btn" id="refreshBtn">↻ Refresh</button>
+        </div>
+
+        <div class="filter-bar">
+            <div class="control-group">
+                <label>Sentiment:</label>
+                <button class="btn filter-btn active" data-filter="all">All</button>
+                <button class="btn filter-btn" data-filter="strong-buy" style="color:#00c853">Strong Buy</button>
+                <button class="btn filter-btn" data-filter="buy" style="color:#69f0ae">Buy</button>
+                <button class="btn filter-btn" data-filter="neutral" style="color:#ffd54f">Neutral</button>
+                <button class="btn filter-btn" data-filter="sell" style="color:#ff8a80">Sell</button>
+                <button class="btn filter-btn" data-filter="strong-sell" style="color:#ff1744">Strong Sell</button>
+            </div>
+            <div class="control-group">
+                <label>Change %:</label>
+                <input type="number" id="changeMin" placeholder="Min" style="width:60px" step="0.1">
+                <span style="color:#8b949e">to</span>
+                <input type="number" id="changeMax" placeholder="Max" style="width:60px" step="0.1">
+                <button class="btn" id="applyChangeFilter">Apply</button>
+                <button class="btn" id="clearFilters">Clear All</button>
+            </div>
+        </div>
+
+        <div class="grid" id="grid"></div>
+        <div class="overlay-bg" id="overlay" onclick="collapseExpanded()"></div>
+        <div class="status-bar" id="status">Initializing...</div>
+
+        <script>
+            const TORNSY_API = 'https://tornsy.com/api';
+            const API_DELAY = 250;
+
+            let expandedSymbol = null;
+
+            function toggleExpand(symbol) {
+                const card = document.getElementById(`card-${symbol}`);
+                const overlay = document.getElementById('overlay');
+
+                if (expandedSymbol === symbol) {
+                    // Collapse
+                    card.classList.remove('expanded');
+                    overlay.classList.remove('visible');
+                    expandedSymbol = null;
+                    // Update button text
+                    card.querySelector('.expand-btn').textContent = '⤢';
+                } else {
+                    // Collapse any existing expanded
+                    if (expandedSymbol) {
+                        const prevCard = document.getElementById(`card-${expandedSymbol}`);
+                        if (prevCard) {
+                            prevCard.classList.remove('expanded');
+                            prevCard.querySelector('.expand-btn').textContent = '⤢';
+                        }
+                    }
+                    // Expand this one
+                    card.classList.add('expanded');
+                    overlay.classList.add('visible');
+                    expandedSymbol = symbol;
+                    // Update button text
+                    card.querySelector('.expand-btn').textContent = '✕';
+                }
+
+                // Re-render the chart to fit new size
+                setTimeout(() => renderChart(symbol), 100);
+            }
+
+            function collapseExpanded() {
+                if (expandedSymbol) {
+                    toggleExpand(expandedSymbol);
+                }
+            }
+
+            const STOCKS = [
+                { s: "TSB", n: "Torn & Shanghai Banking", id: 1 }, { s: "TCI", n: "Torn City Investments", id: 2 },
+                { s: "SYS", n: "Syscore MFG", id: 3 }, { s: "LAG", n: "Legal Authorities Group", id: 4 }, { s: "IOU", n: "Insured On Us", id: 5 },
+                { s: "GRN", n: "Grain", id: 6 }, { s: "THS", n: "Torn City Health Service", id: 7 }, { s: "YAZ", n: "Yazoo", id: 8 },
+                { s: "TCT", n: "The Torn City Times", id: 9 }, { s: "CNC", n: "Crude & Co", id: 10 }, { s: "MSG", n: "Messaging Inc.", id: 11 },
+                { s: "TMI", n: "TC Music Industries", id: 12 }, { s: "TCP", n: "TC Media Productions", id: 13 }, { s: "IIL", n: "I Industries Ltd.", id: 14 },
+                { s: "FHG", n: "Feathery Hotels Group", id: 15 }, { s: "SYM", n: "Symbiotic Ltd.", id: 16 }, { s: "LSC", n: "Lucky Shot Casino", id: 17 },
+                { s: "PRN", n: "Performance Ribaldry", id: 18 }, { s: "EWM", n: "Eaglewood Mercenary", id: 19 }, { s: "TCM", n: "Torn City Motors", id: 20 },
+                { s: "ELT", n: "Empty Lunchbox Traders", id: 21 }, { s: "HRG", n: "Home Retail Group", id: 22 }, { s: "TGP", n: "Tell Group Plc.", id: 23 },
+                { s: "MUN", n: "Munster Beverage Corp.", id: 24 }, { s: "WSU", n: "West Side University", id: 25 }, { s: "IST", n: "International School TC", id: 26 },
+                { s: "BAG", n: "Big Al's Gun Shop", id: 27 }, { s: "EVL", n: "Evil Ducks Candy Corp", id: 28 }, { s: "MCS", n: "Mc Smoogle Corp", id: 29 },
+                { s: "WLT", n: "Wind Lines Travel", id: 30 }, { s: "TCC", n: "Torn City Clothing", id: 31 }, { s: "ASS", n: "Alcoholics Synonymous", id: 32 },
+                { s: "CBD", n: "Herbal Releaf Co.", id: 33 }, { s: "LOS", n: "Lo Squalo Waste", id: 34 }, { s: "PTS", n: "PointLess", id: 35 }
+            ];
+
+            // State - cached data
+            let stockData = {};      // { symbol: ohlcArray }
+            let livePrices = {};     // { symbol: price }
+            let chartInstances = {}; // { symbol: { main, indicator } }
+
+            // Settings
+            let settings = {
+                interval: localStorage.getItem('tornsy_interval') || 'h1',
+                smaPeriod: parseInt(localStorage.getItem('tornsy_smaPeriod')) || 20,
+                emaPeriod: parseInt(localStorage.getItem('tornsy_emaPeriod')) || 9,
+                sma: true,
+                ema: true,
+                trends: true,
+                rsi: true,
+                macd: false,
+                stoch: false
+            };
+
+            // Initialize UI from settings
+            const intervalSelect = document.getElementById('intervalSelect');
+            const smaInput = document.getElementById('smaPeriod');
+            const emaInput = document.getElementById('emaPeriod');
+
+            if (intervalSelect) intervalSelect.value = settings.interval;
+            if (smaInput) smaInput.value = settings.smaPeriod;
+            if (emaInput) emaInput.value = settings.emaPeriod;
+
+
+
+
+            // Filters
+            let filters = {
+                sentiment: 'all',  // 'all', 'strong-buy', 'buy', 'neutral', 'sell', 'strong-sell'
+                changeMin: null,
+                changeMax: null
+            };
+
+            // Cached sentiment and change for each stock
+            let stockMeta = {}; // { symbol: { sentiment, change } }
+
+            const delay = ms => new Promise(r => setTimeout(r, ms));
+            const setStatus = msg => document.getElementById('status').textContent = msg;
+
+            // ===== INDICATORS =====
+            function calcSMA(data, period) {
+                const r = [];
+                for (let i = period - 1; i < data.length; i++) {
+                    let sum = 0;
+                    for (let j = 0; j < period; j++) sum += data[i - j].close;
+                    r.push({ time: data[i].time, value: sum / period });
+                }
+                return r;
+            }
+
+            function calcEMA(data, period) {
+                if (data.length === 0) return [];
+                const r = [];
+                const k = 2 / (period + 1);
+                let ema = data[0].close;
+                for (let i = 0; i < data.length; i++) {
+                    ema = data[i].close * k + ema * (1 - k);
+                    if (i >= period - 1) r.push({ time: data[i].time, value: ema });
+                }
+                return r;
+            }
+
+            function calcRSI(data, period = 14) {
+                const r = [];
+                let gains = 0, losses = 0;
+                for (let i = 1; i < data.length; i++) {
+                    const change = data[i].close - data[i - 1].close;
+                    if (i <= period) {
+                        if (change > 0) gains += change; else losses -= change;
+                        if (i === period) {
+                            const rs = gains / (losses || 0.0001);
+                            r.push({ time: data[i].time, value: 100 - 100 / (1 + rs) });
+                        }
+                    } else {
+                        gains = (gains * (period - 1) + Math.max(0, change)) / period;
+                        losses = (losses * (period - 1) + Math.max(0, -change)) / period;
+                        const rs = gains / (losses || 0.0001);
+                        r.push({ time: data[i].time, value: 100 - 100 / (1 + rs) });
+                    }
+                }
+                return r;
+            }
+
+            function calcMACD(data, fast = 12, slow = 26, sig = 9) {
+                if (data.length < slow + sig) return { macd: [], signal: [], hist: [] };
+                const emaF = calcEMA(data, fast);
+                const emaS = calcEMA(data, slow);
+                const offset = slow - fast;
+                const macdLine = [];
+                for (let i = 0; i < emaS.length; i++) {
+                    macdLine.push({ time: emaS[i].time, value: emaF[i + offset].value - emaS[i].value });
+                }
+                const signalLine = calcEMA(macdLine.map(d => ({ time: d.time, close: d.value })), sig);
+                const hist = [];
+                for (let i = 0; i < signalLine.length; i++) {
+                    const m = macdLine[macdLine.length - signalLine.length + i].value;
+                    const s = signalLine[i].value;
+                    hist.push({ time: signalLine[i].time, value: m - s, color: m > s ? '#3fb950' : '#f85149' });
+                }
+                return { macd: macdLine.slice(-signalLine.length), signal: signalLine, hist };
+            }
+
+            function calcStoch(data, k = 14, d = 3) {
+                if (data.length < k) return { k: [], d: [] };
+                const kLine = [];
+                for (let i = k - 1; i < data.length; i++) {
+                    let high = -Infinity, low = Infinity;
+                    for (let j = 0; j < k; j++) {
+                        high = Math.max(high, data[i - j].high);
+                        low = Math.min(low, data[i - j].low);
+                    }
+                    const kVal = ((data[i].close - low) / (high - low || 0.0001)) * 100;
+                    kLine.push({ time: data[i].time, value: kVal });
+                }
+                const dLine = calcSMA(kLine.map(x => ({ time: x.time, close: x.value })), d);
+                return { k: kLine, d: dLine };
+            }
+
+            // Trend lines (support/resistance)
+            function calcTrendLines(data, lookback = 5) {
+                if (data.length < lookback * 2 + 1) return { peaks: [], valleys: [] };
+                const peaks = [], valleys = [];
+                for (let i = lookback; i < data.length - lookback; i++) {
+                    let isPeak = true, isValley = true;
+                    for (let j = i - lookback; j <= i + lookback; j++) {
+                        if (j !== i) {
+                            if (data[j].high >= data[i].high) isPeak = false;
+                            if (data[j].low <= data[i].low) isValley = false;
+                        }
+                    }
+                    if (isPeak) peaks.push({ time: data[i].time, value: data[i].high });
+                    if (isValley) valleys.push({ time: data[i].time, value: data[i].low });
+                }
+
+                // Instead of regression, just connect the actual peak/valley points
+                // This shows the actual support/resistance levels
+                return {
+                    peaks: peaks.length >= 2 ? peaks : [],
+                    valleys: valleys.length >= 2 ? valleys : []
+                };
+            }
+
+            // ===== SENTIMENT ANALYSIS =====
+            // Uses multiple technical indicators to determine buy/sell signals
+            function calcSentiment(data) {
+                if (data.length < 30) return { score: 0, label: 'N/A', color: '#8b949e' };
+
+                let score = 0; // Range: -100 to +100
+                const signals = [];
+
+                const currentPrice = data[data.length - 1].close;
+
+                // 1. RSI Analysis (weight: 20)
+                const rsi = calcRSI(data, 14);
+                if (rsi.length > 0) {
+                    const rsiVal = rsi[rsi.length - 1].value;
+                    if (rsiVal < 30) { score += 20; signals.push('RSI oversold'); }
+                    else if (rsiVal < 40) { score += 10; }
+                    else if (rsiVal > 70) { score -= 20; signals.push('RSI overbought'); }
+                    else if (rsiVal > 60) { score -= 10; }
+                }
+
+                // 2. MACD Analysis (weight: 25)
+                const { macd, signal, hist } = calcMACD(data);
+                if (hist.length > 0) {
+                    const lastHist = hist[hist.length - 1].value;
+                    const prevHist = hist.length > 1 ? hist[hist.length - 2].value : 0;
+                    // Histogram direction
+                    if (lastHist > 0 && lastHist > prevHist) { score += 25; signals.push('MACD bullish'); }
+                    else if (lastHist > 0) { score += 10; }
+                    else if (lastHist < 0 && lastHist < prevHist) { score -= 25; signals.push('MACD bearish'); }
+                    else if (lastHist < 0) { score -= 10; }
+                }
+
+                // 3. SMA Analysis (weight: 15)
+                const sma20 = calcSMA(data, 20);
+                if (sma20.length > 0) {
+                    const smaVal = sma20[sma20.length - 1].value;
+                    if (currentPrice > smaVal * 1.02) { score += 15; signals.push('Above SMA20'); }
+                    else if (currentPrice > smaVal) { score += 5; }
+                    else if (currentPrice < smaVal * 0.98) { score -= 15; signals.push('Below SMA20'); }
+                    else if (currentPrice < smaVal) { score -= 5; }
+                }
+
+                // 4. EMA Analysis (weight: 15)
+                const ema9 = calcEMA(data, 9);
+                const ema21 = calcEMA(data, 21);
+                if (ema9.length > 0 && ema21.length > 0) {
+                    const ema9Val = ema9[ema9.length - 1].value;
+                    const ema21Val = ema21[ema21.length - 1].value;
+                    if (ema9Val > ema21Val) { score += 15; signals.push('EMA bullish cross'); }
+                    else { score -= 15; }
+                }
+
+                // 5. Stochastic Analysis (weight: 15)
+                const stoch = calcStoch(data);
+                if (stoch.k.length > 0) {
+                    const kVal = stoch.k[stoch.k.length - 1].value;
+                    if (kVal < 20) { score += 15; signals.push('Stoch oversold'); }
+                    else if (kVal < 30) { score += 5; }
+                    else if (kVal > 80) { score -= 15; signals.push('Stoch overbought'); }
+                    else if (kVal > 70) { score -= 5; }
+                }
+
+                // 6. Short-term momentum (weight: 10)
+                if (data.length >= 5) {
+                    const momentum = (currentPrice - data[data.length - 5].close) / data[data.length - 5].close * 100;
+                    if (momentum > 2) { score += 10; signals.push('Strong momentum'); }
+                    else if (momentum > 0.5) { score += 5; }
+                    else if (momentum < -2) { score -= 10; signals.push('Weak momentum'); }
+                    else if (momentum < -0.5) { score -= 5; }
+                }
+
+                // Categorize
+                let label, color;
+                if (score >= 50) { label = 'Strong Buy'; color = '#00c853'; }
+                else if (score >= 20) { label = 'Buy'; color = '#69f0ae'; }
+                else if (score >= -20) { label = 'Neutral'; color = '#ffd54f'; }
+                else if (score >= -50) { label = 'Sell'; color = '#ff8a80'; }
+                else { label = 'Strong Sell'; color = '#ff1744'; }
+
+                return { score, label, color, signals };
+            }
+
+            // ===== DATA FETCHING =====
+            async function fetchOHLC(symbol, interval) {
+                try {
+                    const res = await fetch(`${TORNSY_API}/${symbol.toLowerCase()}?interval=${interval}`);
+                    const json = await res.json();
+                    if (!json.data) return [];
+                    return json.data.map(d => ({
+                        time: d[0],
+                        open: parseFloat(d[1]),
+                        high: parseFloat(d.length > 3 ? d[2] : d[1]),
+                        low: parseFloat(d.length > 3 ? d[3] : d[1]),
+                        close: parseFloat(d.length > 3 ? d[4] : d[1])
+                    }));
+                } catch (e) { return []; }
+            }
+
+
+
+            // ===== RENDERING =====
+            function createCard(stock) {
+                const card = document.createElement('div');
+                card.className = 'chart-card';
+                card.id = `card-${stock.s}`;
+                const showIndicator = settings.rsi || settings.macd || settings.stoch;
+                card.innerHTML = `
+                <div class="chart-header">
+                    <div class="stock-info">
+                        <span class="stock-symbol">${stock.s}</span>
+                        <span class="stock-price" id="price-${stock.s}">--</span>
+                        <span class="stock-change" id="change-${stock.s}">--</span>
+                        <span class="sentiment-badge" id="sentiment-${stock.s}">--</span>
+                    </div>
+                    <button class="expand-btn" onclick="toggleExpand('${stock.s}')">⤢</button>
+                </div>
+                <div class="chart-main" id="main-${stock.s}"></div>
+                ${showIndicator ? `<div class="indicator-pane" id="ind-${stock.s}"></div>` : ''}
+            `;
+                return card;
+            }
+
+            function renderChart(symbol) {
+                const data = stockData[symbol];
+                if (!data || data.length === 0) return;
+
+                // Destroy old charts
+                if (chartInstances[symbol]) {
+                    if (chartInstances[symbol].main) chartInstances[symbol].main.remove();
+                    if (chartInstances[symbol].indicator) chartInstances[symbol].indicator.remove();
+                }
+
+                const mainEl = document.getElementById(`main-${symbol}`);
+                if (!mainEl) return;
+                mainEl.innerHTML = '';
+
+                const chart = LightweightCharts.createChart(mainEl, {
+                    width: mainEl.clientWidth,
+                    height: mainEl.clientHeight,
+                    layout: { background: { color: '#161b22' }, textColor: '#8b949e' },
+                    grid: { vertLines: { color: '#21262d' }, horzLines: { color: '#21262d' } },
+                    rightPriceScale: {
+                        borderColor: '#30363d',
+                        scaleMargins: { top: 0.05, bottom: 0.05 }  // Tighter fit
+                    },
+                    timeScale: { borderColor: '#30363d', timeVisible: true },
+                    crosshair: { mode: LightweightCharts.CrosshairMode.Normal }
+                });
+
+                const candles = chart.addCandlestickSeries({
+                    upColor: '#3fb950', downColor: '#f85149',
+                    borderUpColor: '#3fb950', borderDownColor: '#f85149',
+                    wickUpColor: '#3fb950', wickDownColor: '#f85149'
+                });
+                candles.setData(data);
+
+                // SMA
+                if (settings.sma && data.length > settings.smaPeriod) {
+                    const sma = chart.addLineSeries({ color: '#f0883e', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+                    sma.setData(calcSMA(data, settings.smaPeriod));
+                }
+
+                // EMA
+                if (settings.ema && data.length > settings.emaPeriod) {
+                    const ema = chart.addLineSeries({ color: '#a371f7', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+                    ema.setData(calcEMA(data, settings.emaPeriod));
+                }
+
+                // Trend lines - cyan for resistance, orange for support
+                if (settings.trends && data.length > 20) {
+                    const { peaks, valleys } = calcTrendLines(data);
+                    if (peaks.length > 0) {
+                        const peakLine = chart.addLineSeries({ color: '#00d9ff', lineWidth: 2, lineStyle: 0, priceLineVisible: false, lastValueVisible: false });
+                        peakLine.setData(peaks);
+                    }
+                    if (valleys.length > 0) {
+                        const valleyLine = chart.addLineSeries({ color: '#ff9500', lineWidth: 2, lineStyle: 0, priceLineVisible: false, lastValueVisible: false });
+                        valleyLine.setData(valleys);
+                    }
+                }
+
+                // Live price
+                if (livePrices[symbol]) {
+                    candles.createPriceLine({
+                        price: livePrices[symbol],
+                        color: '#58a6ff',
+                        lineWidth: 1,
+                        lineStyle: LightweightCharts.LineStyle.Dashed,
+                        axisLabelVisible: true
+                    });
+                }
+
+                chart.timeScale().fitContent();
+                chartInstances[symbol] = { main: chart, indicator: null };
+
+                // Update price display
+                const priceEl = document.getElementById(`price-${symbol}`);
+                const changeEl = document.getElementById(`change-${symbol}`);
+                const sentimentEl = document.getElementById(`sentiment-${symbol}`);
+
+                if (livePrices[symbol] && priceEl) priceEl.textContent = '$' + livePrices[symbol].toFixed(2);
+
+                // Calculate change %
+                let changeVal = 0;
+                if (data.length >= 2) {
+                    changeVal = ((data[data.length - 1].close - data[0].close) / data[0].close * 100);
+                    changeEl.textContent = (changeVal >= 0 ? '+' : '') + changeVal.toFixed(2) + '%';
+                    changeEl.className = 'stock-change ' + (changeVal >= 0 ? 'up' : 'down');
+                }
+
+                // Calculate sentiment
+                const sentiment = calcSentiment(data);
+                if (sentimentEl) {
+                    sentimentEl.textContent = sentiment.label;
+                    sentimentEl.style.background = sentiment.color + '33';
+                    sentimentEl.style.color = sentiment.color;
+                    sentimentEl.title = sentiment.signals ? sentiment.signals.join(', ') : '';
+                }
+
+                // Cache for filtering
+                stockMeta[symbol] = {
+                    sentiment: sentiment.label.toLowerCase().replace(' ', '-'),
+                    change: changeVal
+                };
+
+                // Indicator pane
+                const indEl = document.getElementById(`ind-${symbol}`);
+                if (!indEl) return;
+                indEl.innerHTML = '';
+
+                let indLabel = '';
+                const indChart = LightweightCharts.createChart(indEl, {
+                    width: indEl.clientWidth,
+                    height: 70,
+                    layout: { background: { color: '#161b22' }, textColor: '#8b949e' },
+                    grid: { vertLines: { visible: false }, horzLines: { color: '#21262d' } },
+                    rightPriceScale: { borderColor: '#30363d', scaleMargins: { top: 0.1, bottom: 0.1 } },
+                    timeScale: { visible: false }
+                });
+
+                if (settings.rsi) {
+                    const rsiData = calcRSI(data, 14);
+                    const rsi = indChart.addLineSeries({ color: '#58a6ff', lineWidth: 1, priceLineVisible: false });
+                    rsi.setData(rsiData);
+                    indLabel = 'RSI(14)';
+                } else if (settings.macd) {
+                    const { macd, signal, hist } = calcMACD(data);
+                    if (hist.length > 0) {
+                        const histSeries = indChart.addHistogramSeries({ priceLineVisible: false });
+                        histSeries.setData(hist);
+                    }
+                    if (macd.length > 0) {
+                        const macdLine = indChart.addLineSeries({ color: '#58a6ff', lineWidth: 1, priceLineVisible: false });
+                        macdLine.setData(macd);
+                    }
+                    if (signal.length > 0) {
+                        const sigLine = indChart.addLineSeries({ color: '#f0883e', lineWidth: 1, priceLineVisible: false });
+                        sigLine.setData(signal);
+                    }
+                    indLabel = 'MACD(12,26,9)';
+                } else if (settings.stoch) {
+                    const { k, d } = calcStoch(data);
+                    if (k.length > 0) {
+                        const kLine = indChart.addLineSeries({ color: '#58a6ff', lineWidth: 1, priceLineVisible: false });
+                        kLine.setData(k);
+                    }
+                    if (d.length > 0) {
+                        const dLine = indChart.addLineSeries({ color: '#f0883e', lineWidth: 1, priceLineVisible: false });
+                        dLine.setData(d);
+                    }
+                    indLabel = 'Stoch(14,3)';
+                }
+
+                indChart.timeScale().fitContent();
+                chartInstances[symbol].indicator = indChart;
+
+                // Label
+                const label = document.createElement('div');
+                label.className = 'indicator-label';
+                label.textContent = indLabel;
+                indEl.appendChild(label);
+            }
+
+            function renderAllCharts() {
+                setStatus('Rendering charts...');
+                for (const st of STOCKS) {
+                    renderChart(st.s);
+                }
+                applyFilters(); // Ensure filters persist across re-renders
+                setStatus(`${STOCKS.length} stocks loaded. Last update: ${new Date().toLocaleTimeString()}`);
+            }
+
+            // ===== DATA LOADING =====
+            async function loadAllData() {
+                const grid = document.getElementById('grid');
+                grid.innerHTML = '';
+
+                // Create all cards
+                for (const st of STOCKS) grid.appendChild(createCard(st));
+
+                // Fetch OHLC data with delay
+                for (let i = 0; i < STOCKS.length; i++) {
+                    const st = STOCKS[i];
+                    setStatus(`Fetching ${st.s} (${i + 1}/${STOCKS.length})...`);
+                    const data = await fetchOHLC(st.s, settings.interval);
+                    stockData[st.s] = data;
+
+                    if (data && data.length > 0) {
+                        livePrices[st.s] = data[data.length - 1].close;
+                    }
+
+                    renderChart(st.s);
+                    updateFilterCounts();
+                    if (i < STOCKS.length - 1) await delay(API_DELAY);
+                }
+
+                applyFilters();
+                setStatus(`${STOCKS.length} stocks loaded. Last update: ${new Date().toLocaleTimeString()}`);
+            }
+
+            function updateFilterCounts() {
+                const counts = { all: STOCKS.length };
+                STOCKS.forEach(st => {
+                    const meta = stockMeta[st.s];
+                    if (meta && meta.sentiment) {
+                        counts[meta.sentiment] = (counts[meta.sentiment] || 0) + 1;
+                    }
+                });
+
+                document.querySelectorAll('.filter-btn').forEach(btn => {
+                    const filter = btn.dataset.filter;
+                    const count = counts[filter] || 0;
+                    const baseText = btn.textContent.split(' (')[0];
+                    btn.textContent = `${baseText} (${count})`;
+                });
+            }
+
+            // ===== EVENT HANDLERS =====
+            document.getElementById('intervalSelect').addEventListener('change', e => {
+                settings.interval = e.target.value;
+                localStorage.setItem('tornsy_interval', settings.interval);
+                loadAllData(); // Interval change requires new data
+            });
+
+            document.getElementById('smaPeriod').addEventListener('change', e => {
+                settings.smaPeriod = parseInt(e.target.value) || 20;
+                localStorage.setItem('tornsy_smaPeriod', settings.smaPeriod);
+                renderAllCharts(); // Just re-render, don't refetch
+            });
+
+            document.getElementById('emaPeriod').addEventListener('change', e => {
+                settings.emaPeriod = parseInt(e.target.value) || 9;
+                localStorage.setItem('tornsy_emaPeriod', settings.emaPeriod);
+                renderAllCharts();
+            });
+
+            document.querySelectorAll('[data-ind]').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    const ind = e.target.dataset.ind;
+                    settings[ind] = !settings[ind];
+                    e.target.classList.toggle('active', settings[ind]);
+
+                    // For mutually exclusive bottom indicators
+                    if (ind === 'rsi' && settings.rsi) { settings.macd = false; settings.stoch = false; }
+                    if (ind === 'macd' && settings.macd) { settings.rsi = false; settings.stoch = false; }
+                    if (ind === 'stoch' && settings.stoch) { settings.rsi = false; settings.macd = false; }
+
+                    // Update button states
+                    document.querySelector('[data-ind="rsi"]').classList.toggle('active', settings.rsi);
+                    document.querySelector('[data-ind="macd"]').classList.toggle('active', settings.macd);
+                    document.querySelector('[data-ind="stoch"]').classList.toggle('active', settings.stoch);
+
+                    // Need to recreate cards if indicator pane visibility changed
+                    const grid = document.getElementById('grid');
+                    grid.innerHTML = '';
+                    for (const st of STOCKS) grid.appendChild(createCard(st));
+                    renderAllCharts();
+                });
+            });
+
+            document.getElementById('refreshBtn').addEventListener('click', loadAllData);
+
+            // ===== FILTER FUNCTIONS =====
+            function applyFilters() {
+                for (const st of STOCKS) {
+                    const card = document.getElementById(`card-${st.s}`);
+                    if (!card) continue;
+
+                    const meta = stockMeta[st.s];
+                    if (!meta) { card.style.display = ''; continue; }
+
+                    let show = true;
+
+                    // Sentiment filter
+                    if (filters.sentiment !== 'all') {
+                        if (meta.sentiment !== filters.sentiment) show = false;
+                    }
+
+                    // Change % filter
+                    if (filters.changeMin !== null && meta.change < filters.changeMin) show = false;
+                    if (filters.changeMax !== null && meta.change > filters.changeMax) show = false;
+
+                    card.style.display = show ? '' : 'none';
+                }
+
+                // Update count
+                const visible = STOCKS.filter(st => {
+                    const card = document.getElementById(`card-${st.s}`);
+                    return card && card.style.display !== 'none';
+                }).length;
+                setStatus(`Showing ${visible} of ${STOCKS.length} stocks`);
+            }
+
+            // Sentiment filter buttons
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                    e.target.classList.add('active');
+                    filters.sentiment = e.target.dataset.filter;
+                    applyFilters();
+                });
+            });
+
+            // Change % filter
+            document.getElementById('applyChangeFilter').addEventListener('click', () => {
+                const min = document.getElementById('changeMin').value;
+                const max = document.getElementById('changeMax').value;
+                filters.changeMin = min !== '' ? parseFloat(min) : null;
+                filters.changeMax = max !== '' ? parseFloat(max) : null;
+                applyFilters();
+            });
+
+            // Clear all filters
+            document.getElementById('clearFilters').addEventListener('click', () => {
+                filters.sentiment = 'all';
+                filters.changeMin = null;
+                filters.changeMax = null;
+                document.getElementById('changeMin').value = '';
+                document.getElementById('changeMax').value = '';
+                document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                document.querySelector('[data-filter="all"]').classList.add('active');
+                applyFilters();
+            });
+
+            // Resize handler
+            window.addEventListener('resize', () => {
+                for (const symbol in chartInstances) {
+                    const mainEl = document.getElementById(`main-${symbol}`);
+                    const indEl = document.getElementById(`ind-${symbol}`);
+                    if (mainEl && chartInstances[symbol].main) {
+                        chartInstances[symbol].main.applyOptions({ width: mainEl.clientWidth });
+                    }
+                    if (indEl && chartInstances[symbol].indicator) {
+                        chartInstances[symbol].indicator.applyOptions({ width: indEl.clientWidth });
+                    }
+                }
+            });
+
+            // Initialize
+            loadAllData();
+        </script>
+</body>
+
+</html>
